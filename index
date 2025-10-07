@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phulli Gram Sabha – Pradhan Election 2025</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot, updateDoc, increment, runTransaction, setDoc, getDoc, collection, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Expose Firebase modules globally for use in the main script block
+        window.firebaseModules = { 
+            initializeApp, getAuth, signInAnonymously, signInWithCustomToken, 
+            getFirestore, doc, onSnapshot, updateDoc, increment, runTransaction, 
+            setDoc, getDoc, collection, query, setLogLevel 
+        };
+    </script>
+    <style>
+        /* Custom village-themed CSS */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f3e8; /* Beige/Earth tone background */
+            color: #3e2723; /* Dark brown text */
+            scroll-behavior: smooth;
+        }
+
+        /* Village-themed border/pattern */
+        .village-border {
+            border: 5px solid #795548;
+            border-radius: 20px;
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+        }
+        
+        .vote-button {
+            transition: all 0.3s ease;
+            box-shadow: 0 4px #4caf50;
+        }
+
+        .vote-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px #388e3c;
+        }
+
+        .vote-button:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px #388e3c;
+        }
+
+        .progress-bar {
+            height: 100%;
+            transition: width 0.5s ease-out;
+            border-radius: 9999px;
+        }
+
+        /* Background for the header with a village path feel */
+        #header-section {
+            background: linear-gradient(180deg, #8bc34a 0%, #aed581 100%); /* Green gradient */
+        }
+        
+        .winner-card {
+            box-shadow: 0 20px 25px -5px rgba(255, 215, 0, 0.3), 0 10px 10px -5px rgba(255, 215, 0, 0.04);
+            animation: pulse-gold 2s infinite;
+        }
+
+        @keyframes pulse-gold {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 15px 5px rgba(255, 215, 0, 0.7); }
+            50% { transform: scale(1.02); box-shadow: 0 0 30px 10px rgba(255, 215, 0, 0.9); }
+        }
+
+        /* Hidden Modal CSS */
+        .modal {
+            display: none; /* Hidden by default */
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.4);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Phone Verification Modal -->
+    <div id="vote-modal" class="modal">
+        <div class="bg-white p-6 md:p-10 max-w-lg mx-auto mt-20 rounded-xl shadow-2xl village-border">
+            <h2 class="text-3xl font-extrabold text-[#795548] mb-4">Confirm Your Vote</h2>
+            <p class="mb-6 text-gray-600">Please enter your 10-digit phone number to confirm your vote. Each number can vote only once.</p>
+
+            <label for="phone-number" class="block text-sm font-medium text-gray-700 mb-2">Phone Number</label>
+            <input type="tel" id="phone-number" placeholder="e.g., 9876543210" maxlength="10" 
+                   class="w-full p-3 border-2 border-green-300 rounded-lg focus:ring-green-500 focus:border-green-500 transition duration-150" required>
+            <p id="modal-message" class="mt-4 text-sm font-semibold h-5"></p>
+
+            <div class="flex justify-end space-x-3 mt-6">
+                <button onclick="closeModal()" class="px-5 py-2 bg-gray-200 text-gray-700 font-semibold rounded-lg hover:bg-gray-300 transition duration-150">Cancel</button>
+                <button onclick="confirmVote()" id="confirm-vote-btn" class="px-6 py-2 bg-green-600 text-white font-bold rounded-lg vote-button">Submit Vote</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Application Container -->
+    <div class="max-w-4xl mx-auto p-4 md:p-8 space-y-12">
+
+        <!-- Header Section -->
+        <header id="header-section" class="text-center p-6 md:p-10 rounded-2xl village-border shadow-lg">
+            <div class="flex justify-center mb-4">
+                <!-- Village Motifs: Hut and Tree -->
+                <svg class="h-10 w-10 text-white mr-4" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1 6h2v5h-2V7zM8 11h2v2H8v-2zM14 11h2v2h-2v-2z"/>
+                </svg>
+                <svg class="h-10 w-10 text-white" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M17 5v14c0 1.1-.9 2-2 2H9c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h6c1.1 0 2 .9 2 2zM9 5h6v14H9V5zm4 16h-2v-2h2v2z"/>
+                </svg>
+            </div>
+            <h1 class="text-4xl md:text-5xl font-extrabold text-white">Phulli Gram Sabha</h1>
+            <p class="text-xl md:text-2xl font-semibold text-gray-100 mt-2">Pradhan Election 2025</p>
+        </header>
+
+        <!-- Live Voting Section -->
+        <section id="live-results" class="bg-white p-6 md:p-10 rounded-xl village-border">
+            <h2 class="text-3xl font-extrabold text-[#795548] mb-6 border-b-2 border-[#795548] pb-2">Live Election Results</h2>
+            <div id="winner-display" class="mb-8 p-4 bg-yellow-100 rounded-xl text-center winner-card hidden">
+                <p class="text-2xl md:text-3xl font-bold text-yellow-800">Leading Candidate:</p>
+                <p id="winner-name" class="text-4xl md:text-5xl font-extrabold text-yellow-900 mt-1"></p>
+            </div>
+            
+            <p class="text-lg font-semibold mb-4">Total Votes Cast: <span id="total-votes" class="text-green-700 text-2xl">0</span></p>
+
+            <div id="results-container" class="space-y-6">
+                <!-- Live candidate results will be rendered here by JS -->
+                <p class="text-center text-gray-500" id="loading-results">Loading real-time votes...</p>
+            </div>
+        </section>
+
+        <!-- Candidate Voting Section -->
+        <section id="voting-section" class="bg-white p-6 md:p-10 rounded-xl village-border">
+            <h2 class="text-3xl font-extrabold text-[#795548] mb-6 border-b-2 border-[#795548] pb-2">Cast Your Vote</h2>
+            <div id="candidate-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Candidate cards will be rendered here by JS -->
+            </div>
+            <p id="voted-status" class="mt-6 p-3 text-center rounded-lg font-semibold text-lg hidden"></p>
+        </section>
+
+        <!-- Footer -->
+        <footer class="text-center py-6 border-t border-green-300 mt-12 text-sm text-gray-600">
+            <p>&copy; Conducted by Phulli Gram Sabha</p>
+            <div class="flex justify-center mt-2">
+                <!-- Small motif -->
+                <svg class="h-5 w-5 text-green-700" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M10 18h4v-2h-4v2zM3 3v2h2V3H3zm0 14v4h4v-4H3zm14-14v2h2V3h-2zm0 14v4h4v-4h-4zM12 5l-8 4v2h16V9l-8-4z"/>
+                </svg>
+            </div>
+        </footer>
+
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // Ensure Firebase modules are loaded
+        window.onload = async function() {
+            if (typeof window.firebaseModules === 'undefined') {
+                console.error("Firebase modules did not load.");
+                return;
+            }
+            
+            // 1. Initialization and Setup
+            const { 
+                initializeApp, getAuth, signInAnonymously, signInWithCustomToken, 
+                getFirestore, doc, onSnapshot, updateDoc, increment, runTransaction, 
+                setDoc, getDoc, setLogLevel
+            } = window.firebaseModules;
+
+            // setLogLevel('debug'); // Uncomment for Firestore debugging
+
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+            const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+            let db, auth, userId = null;
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                userId = auth.currentUser?.uid || crypto.randomUUID();
+                console.log("Firebase initialized. User ID:", userId);
+
+                // Expose Firebase objects globally for voting functions
+                window.db = db;
+                window.appId = appId;
+
+                // Start rendering the app after auth is ready
+                renderCandidateCards();
+                setupLiveResultsListener(db, appId);
+
+            } catch (error) {
+                console.error("Error initializing Firebase or signing in:", error);
+                document.getElementById('loading-results').innerText = "Error loading application. Check console for details.";
+            }
+        };
+
+        // --- Core Application State & Data ---
+        const candidates = [
+            { id: 'shayamnarayn', name: 'Shayamnarayn', color: 'bg-green-700', imgPlaceholder: 'SN' },
+            { id: 'manoj_pradhan', name: 'Manoj Pradhan', color: 'bg-yellow-700', imgPlaceholder: 'MP' },
+            { id: 'vijay_pradhan', name: 'Vijay Pradhan', color: 'bg-red-700', imgPlaceholder: 'VP' },
+            { id: 'golu_yadav', name: 'Golu Yadav', color: 'bg-blue-700', imgPlaceholder: 'GY' },
+            { id: 'chunnu_ansari', name: 'Chunnu Ansari', color: 'bg-purple-700', imgPlaceholder: 'CA' },
+        ];
+        
+        let selectedCandidateId = null;
+        let totalVotes = 0;
+        let hasVoted = false;
+        let lastVotedPhone = null;
+
+        // --- DOM Elements ---
+        const resultsContainer = document.getElementById('results-container');
+        const winnerDisplay = document.getElementById('winner-display');
+        const winnerName = document.getElementById('winner-name');
+        const totalVotesEl = document.getElementById('total-votes');
+        const candidateCardsEl = document.getElementById('candidate-cards');
+        const voteModal = document.getElementById('vote-modal');
+        const phoneNumberInput = document.getElementById('phone-number');
+        const modalMessage = document.getElementById('modal-message');
+        const votedStatusEl = document.getElementById('voted-status');
+        const confirmVoteBtn = document.getElementById('confirm-vote-btn');
+
+        // --- Helper Functions ---
+
+        /**
+         * Renders the candidate cards for the voting section.
+         */
+        function renderCandidateCards() {
+            candidateCardsEl.innerHTML = candidates.map(c => `
+                <div class="p-4 bg-gray-50 rounded-xl village-border flex flex-col items-center text-center shadow-md hover:shadow-lg transition duration-300">
+                    <img src="https://placehold.co/100x100/${c.color.replace('bg-', '')}/ffffff?text=${c.imgPlaceholder}" 
+                         alt="${c.name}" class="w-24 h-24 rounded-full object-cover border-4 border-green-600 mb-3" />
+                    <h3 class="text-xl font-bold text-[#795548] mb-1">${c.name}</h3>
+                    <p class="text-sm text-gray-500 mb-4">Candidate ID: ${c.id}</p>
+                    <button data-id="${c.id}" 
+                            onclick="openModal('${c.id}')" 
+                            class="vote-button w-full px-4 py-2 bg-green-600 text-white font-bold rounded-lg uppercase tracking-wider disabled:bg-gray-400">
+                        Vote
+                    </button>
+                </div>
+            `).join('');
+
+            updateVoteButtonStates();
+        }
+
+        /**
+         * Renders the real-time vote results.
+         */
+        function renderResults(voteData) {
+            totalVotes = Object.values(voteData).reduce((sum, count) => sum + (count || 0), 0);
+            totalVotesEl.innerText = totalVotes.toLocaleString();
+            
+            if (totalVotes === 0) {
+                resultsContainer.innerHTML = `<p class="text-center text-gray-500">No votes cast yet. Be the first to vote!</p>`;
+                winnerDisplay.classList.add('hidden');
+                return;
+            }
+
+            let leadingCandidate = null;
+            let maxVotes = -1;
+
+            const resultsHtml = candidates.map(c => {
+                const count = voteData[c.id] || 0;
+                const percentage = totalVotes > 0 ? ((count / totalVotes) * 100).toFixed(1) : 0;
+                const progressBarColor = c.color.replace('-700', '-500');
+
+                if (count > maxVotes) {
+                    maxVotes = count;
+                    leadingCandidate = c;
+                }
+                
+                return `
+                    <div class="flex flex-col">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="font-semibold text-lg">${c.name}</span>
+                            <span class="font-bold text-xl text-green-700">${count.toLocaleString()} (${percentage}%)</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-3">
+                            <div class="progress-bar ${progressBarColor}" style="width: ${percentage}%;"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            resultsContainer.innerHTML = resultsHtml;
+            updateWinnerDisplay(leadingCandidate);
+        }
+
+        /**
+         * Updates the dynamic winner banner.
+         */
+        function updateWinnerDisplay(winner) {
+            if (winner) {
+                winnerName.innerText = winner.name;
+                winnerDisplay.classList.remove('hidden');
+            } else {
+                winnerDisplay.classList.add('hidden');
+            }
+        }
+        
+        /**
+         * Sets up the real-time listener for vote counts.
+         */
+        function setupLiveResultsListener(db, appId) {
+            const { doc, onSnapshot } = window.firebaseModules;
+            
+            // FIX: Changed from template string path to variadic arguments for a correct 6-segment document path (C/D/C/D/C/D).
+            const resultsRef = doc(db, 'artifacts', appId, 'public', 'data', 'pradhan_election', 'live_results');
+
+            onSnapshot(resultsRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    renderResults(docSnap.data());
+                } else {
+                    // Initialize the document if it doesn't exist
+                    const initialData = candidates.reduce((acc, c) => ({ ...acc, [c.id]: 0 }), {});
+                    setDoc(resultsRef, initialData, { merge: true })
+                        .catch(e => console.error("Error initializing vote counts:", e));
+                    renderResults(initialData);
+                }
+            }, (error) => {
+                console.error("Error fetching live results:", error);
+                document.getElementById('loading-results').innerText = "Connection Error: Cannot load live results.";
+            });
+        }
+
+        // --- Voting Logic ---
+
+        function openModal(candidateId) {
+            if (hasVoted) {
+                showVotedMessage(`You have already voted using phone number: ${lastVotedPhone}.`, 'bg-red-100 text-red-700');
+                return;
+            }
+            selectedCandidateId = candidateId;
+            phoneNumberInput.value = lastVotedPhone || ''; // Pre-fill if known
+            modalMessage.innerText = '';
+            voteModal.style.display = 'block';
+            confirmVoteBtn.disabled = false;
+        }
+
+        function closeModal() {
+            voteModal.style.display = 'none';
+            phoneNumberInput.value = '';
+            modalMessage.innerText = '';
+        }
+
+        async function checkVoteStatus(db, appId, phoneNumber) {
+            const { getDoc, doc } = window.firebaseModules;
+            
+            // FIX: Changed from template string path to variadic arguments for a correct 6-segment document path (C/D/C/D/C/D).
+            // Uses 'pradhan_locks' as the collection for clarity.
+            const phoneLockRef = doc(db, 'artifacts', appId, 'public', 'data', 'pradhan_locks', 'voted_phones');
+            
+            try {
+                const docSnap = await getDoc(phoneLockRef);
+                // Phone number is used as the key in the map
+                // Note: The structure in Firestore must be a map where the key is the phone number and the value is `true`.
+                if (docSnap.exists() && docSnap.data()[phoneNumber]) {
+                    return { voted: true, error: "This phone number has already cast a vote." };
+                }
+                return { voted: false };
+
+            } catch (e) {
+                console.error("Error checking vote status:", e);
+                return { voted: true, error: "Could not verify vote status due to a server error." };
+            }
+        }
+
+        async function confirmVote() {
+            const db = window.db; // Retrieve global Firebase instances
+            const appId = window.appId;
+            
+            const phoneNumber = phoneNumberInput.value.trim();
+            modalMessage.innerText = '';
+
+            if (!/^\d{10}$/.test(phoneNumber)) {
+                modalMessage.innerText = 'Please enter a valid 10-digit phone number.';
+                modalMessage.className = 'mt-4 text-sm font-semibold text-red-500 h-5';
+                return;
+            }
+
+            confirmVoteBtn.disabled = true;
+            modalMessage.innerText = 'Verifying and recording vote...';
+            modalMessage.className = 'mt-4 text-sm font-semibold text-blue-500 h-5';
+
+            const status = await checkVoteStatus(db, appId, phoneNumber);
+
+            if (status.voted) {
+                modalMessage.innerText = status.error;
+                modalMessage.className = 'mt-4 text-sm font-semibold text-red-500 h-5';
+                confirmVoteBtn.disabled = false;
+                lastVotedPhone = phoneNumber;
+                hasVoted = true;
+                setTimeout(() => {
+                    closeModal();
+                    showVotedMessage(`You have already voted with ${phoneNumber}.`, 'bg-red-100 text-red-700');
+                }, 2000);
+                return;
+            }
+
+            await recordVote(db, appId, phoneNumber, selectedCandidateId);
+            closeModal();
+        }
+
+        async function recordVote(db, appId, phoneNumber, candidateId) {
+            const { doc, runTransaction, increment, setDoc } = window.firebaseModules;
+            
+            // FIX: Changed from template string path to variadic arguments for a correct 6-segment document path (C/D/C/D/C/D).
+            const voteResultsRef = doc(db, 'artifacts', appId, 'public', 'data', 'pradhan_election', 'live_results');
+            const phoneLockRef = doc(db, 'artifacts', appId, 'public', 'data', 'pradhan_locks', 'voted_phones');
+
+            try {
+                // Use a transaction to ensure both vote count update and phone lock are atomic
+                await runTransaction(db, async (transaction) => {
+                    // 1. Check phone lock again (for concurrent safety)
+                    const lockDoc = await transaction.get(phoneLockRef);
+                    if (lockDoc.exists() && lockDoc.data() && lockDoc.data()[phoneNumber]) {
+                        throw new Error("DuplicateVote");
+                    }
+
+                    // 2. Update Vote Count
+                    const resultsDoc = await transaction.get(voteResultsRef);
+                    const voteIncrement = { [candidateId]: increment(1) };
+                    
+                    if (resultsDoc.exists()) {
+                        transaction.update(voteResultsRef, voteIncrement);
+                    } else {
+                        // Should not happen if initialized, but good for safety
+                        const initialData = candidates.reduce((acc, c) => ({ ...acc, [c.id]: 0 }), {});
+                        initialData[candidateId] = 1;
+                        transaction.set(voteResultsRef, initialData);
+                    }
+
+                    // 3. Set Phone Lock
+                    const phoneUpdate = { [phoneNumber]: true };
+                    // We must use merge:true here because we are only adding one phone number to the map, 
+                    // not overwriting the entire voted_phones document.
+                    transaction.set(phoneLockRef, phoneUpdate, { merge: true }); 
+                });
+
+                // Success
+                lastVotedPhone = phoneNumber;
+                hasVoted = true;
+                showVotedMessage(`✅ Vote successfully cast for ${candidates.find(c => c.id === candidateId).name}! Thank you.`, 'bg-green-100 text-green-700');
+                updateVoteButtonStates();
+                showConfetti();
+
+            } catch (e) {
+                if (e.message === "DuplicateVote") {
+                    showVotedMessage("Vote failed: This phone number has already been used.", 'bg-red-100 text-red-700');
+                    hasVoted = true;
+                    lastVotedPhone = phoneNumber;
+                } else {
+                    console.error("Transaction failed:", e);
+                    showVotedMessage("Vote failed due to a server error. Please try again.", 'bg-red-100 text-red-700');
+                }
+            }
+        }
+
+        /**
+         * Updates the state and appearance of all vote buttons.
+         */
+        function updateVoteButtonStates() {
+            const buttons = document.querySelectorAll('#candidate-cards button');
+            if (hasVoted) {
+                buttons.forEach(btn => {
+                    btn.disabled = true;
+                    btn.innerText = "Voted";
+                });
+            } else {
+                buttons.forEach(btn => {
+                    btn.disabled = false;
+                    btn.innerText = "Vote";
+                });
+            }
+        }
+
+        /**
+         * Displays a status message above the candidate cards.
+         */
+        function showVotedMessage(message, classes) {
+            votedStatusEl.innerText = message;
+            votedStatusEl.className = `mt-6 p-3 text-center rounded-lg font-semibold text-lg ${classes}`;
+            votedStatusEl.classList.remove('hidden');
+        }
+
+        // --- Confetti Animation ---
+
+        function showConfetti() {
+            // Simple confetti effect (can be replaced with a library if allowed, but for self-contained it's best to keep it simple)
+            const confettiContainer = document.createElement('div');
+            confettiContainer.style.position = 'fixed';
+            confettiContainer.style.top = '0';
+            confettiContainer.style.left = '0';
+            confettiContainer.style.width = '100%';
+            confettiContainer.style.height = '100%';
+            confettiContainer.style.pointerEvents = 'none';
+            confettiContainer.style.zIndex = '1001';
+            document.body.appendChild(confettiContainer);
+
+            for (let i = 0; i < 100; i++) {
+                const piece = document.createElement('div');
+                piece.style.position = 'absolute';
+                piece.style.width = '10px';
+                piece.style.height = '10px';
+                piece.style.borderRadius = '50%';
+                piece.style.backgroundColor = ['#FFD700', '#FF4500', '#ADFF2F', '#1E90FF'][Math.floor(Math.random() * 4)];
+                piece.style.top = `${Math.random() * 100}vh`;
+                piece.style.left = `${Math.random() * 100}vw`;
+                piece.style.opacity = Math.random();
+                piece.style.transform = `rotate(${Math.random() * 360}deg)`;
+                
+                // Add animation
+                piece.style.animation = `fall-${i % 2} ${Math.random() * 3 + 2}s linear forwards`;
+                
+                confettiContainer.appendChild(piece);
+            }
+
+            const styleSheet = document.createElement("style");
+            styleSheet.innerText = `
+                @keyframes fall-0 {
+                    to { transform: translate(100px, 100vh) rotate(720deg); opacity: 0; }
+                }
+                @keyframes fall-1 {
+                    to { transform: translate(-100px, 100vh) rotate(-720deg); opacity: 0; }
+                }
+            `;
+            document.head.appendChild(styleSheet);
+
+
+            setTimeout(() => {
+                confettiContainer.remove();
+                styleSheet.remove();
+            }, 5000);
+        }
+
+        // Expose global functions for HTML onclick attributes
+        window.openModal = openModal;
+        window.closeModal = closeModal;
+        window.confirmVote = confirmVote;
+        window.db = null; // Will be set in window.onload
+        window.appId = null; // Will be set in window.onload
+    </script>
+</body>
+</html>
